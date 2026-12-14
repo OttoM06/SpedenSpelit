@@ -2,48 +2,91 @@
 #include "pitches.h"
 
 const int buzzerPin = 7;
-bool songEnded = false;
+bool songEnded = true;
 
 // da music 🎵 🥔
 
-void playNote(int note, int ms) {
-  static unsigned long timer = 0;
-  tone(buzzerPin, note, ms);
+const int melody[] = {
+  NOTE_C4, NOTE_C4, NOTE_G4, NOTE_G4, NOTE_A4, NOTE_A4, NOTE_G4,
+  NOTE_F4, NOTE_F4, NOTE_E4, NOTE_E4, NOTE_D4, NOTE_D4, NOTE_C4
+};
 
-  if(!utils::wait(ms * 1.3, timer)) return;
+const unsigned int durations[] = {
+  400, 400, 400, 400, 400, 400, 800,
+  400, 400, 400, 400, 400, 400, 800
+};
+
+const byte melodyLength = sizeof(melody) / sizeof(melody[0]);
+
+static byte step = 0;
+static bool noteStarted = false;
+static bool songPaused = false;
+static unsigned long noteStartTime = 0;
+static unsigned int activeNoteMs = 0;
+static unsigned int activeGapMs = 0;
+
+void startSong() {
   noTone(buzzerPin);
+  step = 0;
+  noteStarted = false;
+  songPaused = false;
+  songEnded = false;
 }
 
-void playSong() {
-  static byte step = 0;
-  static unsigned long timer = 0;
+void playSong(unsigned int gameIntervalMs) {
+  if (songEnded || songPaused) return;
 
-  if(!utils::wait(250, timer)) return;
+  if (!noteStarted) {
+    unsigned long scaledDuration =
+      (unsigned long)durations[step] * gameIntervalMs / 1000UL;
 
-  switch(step) {
-    case 0: playNote(NOTE_C4, 400); break;
-    case 1: playNote(NOTE_C4, 400); break;
-    case 2: playNote(NOTE_G4, 400); break;
-    case 3: playNote(NOTE_G4, 400); break;
-    case 4: playNote(NOTE_A4, 400); break;
-    case 5: playNote(NOTE_A4, 400); break;
-    case 6: playNote(NOTE_G4, 800); break;
-    case 7: playNote(NOTE_F4, 400); break;
-    case 8: playNote(NOTE_F4, 400); break;
-    case 9: playNote(NOTE_E4, 400); break;
-    case 10: playNote(NOTE_E4, 400); break;
-    case 11: playNote(NOTE_D4, 400); break;
-    case 12: playNote(NOTE_D4, 400); break;
-    case 13: playNote(NOTE_C4, 800); break;
+    if (scaledDuration < 60) scaledDuration = 60;
+
+    activeNoteMs = (unsigned int)scaledDuration;
+    activeGapMs = activeNoteMs / 8;
+    if (activeGapMs < 15) activeGapMs = 15;
+
+    tone(buzzerPin, melody[step], activeNoteMs);
+    noteStartTime = millis();
+    noteStarted = true;
+    return;
   }
 
-  step = (step + 1) % 14;
+  unsigned long totalNoteTime = activeNoteMs + activeGapMs;
+  if ((unsigned long)(millis() - noteStartTime) < totalNoteTime) return;
+
+  noTone(buzzerPin);
+  step = (step + 1) % melodyLength;
+  noteStarted = false;
+}
+
+void pauseSong() {
+  if (songEnded || songPaused) return;
+
+  noTone(buzzerPin);
+  noteStarted = false;
+  songPaused = true;
+}
+
+void resumeSong() {
+  if (songEnded) return;
+
+  songPaused = false;
+  noteStarted = false;
+}
+
+void playMilestoneCue(int note, unsigned int durationMs) {
+  tone(buzzerPin, note, durationMs);
 }
 
 void stopSong() {
   noTone(buzzerPin);
+  step = 0;
+  noteStarted = false;
+  songPaused = false;
+  songEnded = true;
 }
 
 bool isSongPlaying() {
-  return !songEnded;
+  return !songEnded && !songPaused;
 }

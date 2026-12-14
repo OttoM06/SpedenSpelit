@@ -60,6 +60,8 @@ void endTheGame(int scoreReached);
 
 bool wait(unsigned long ms, unsigned long &last);
 
+void drawScore();
+
 /*
   This idle() function is called from loop() and makes the leds "dance" 
   while waiting for the user to start the game.

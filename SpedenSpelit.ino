@@ -5,9 +5,16 @@
 #include "SpedenSpelit.h"
 #include "pitches.h"
 
+#define GAME_LENGTH 500
+
 // meininki
 
 const unsigned long LED_BLANK_TIME = 100;
+const unsigned int START_INTERVAL_MS = 1000;  // Game starts with a 1 second interval between the leds
+const unsigned int MIN_INTERVAL_MS = 400;     // Minimum interval
+const unsigned int SPEEDUP_PER_POINT_MS = 2;  // The interval is decreased by this amount for every point scored
+
+unsigned int gameIntervalMs = START_INTERVAL_MS;
 
 volatile int buttonNumber = -1;           // for buttons interrupt handler
 volatile bool newTimerInterrupt = false;  // for timer interrupt handler
@@ -17,7 +24,7 @@ static bool ledBlanking = false;
 static byte nextLed = 0;
 static unsigned long ledBlankTimer = 0;
 
-int numbers[100];                         // array for the numbers that are generated
+byte numbers[GAME_LENGTH];                // array for the numbers that are generated
 int score = 0;
 
 volatile bool gameStarted = false;
@@ -25,14 +32,21 @@ volatile bool gameStarted = false;
 bool showingResults = false;
 unsigned long resultTimer = 0;
 
+static bool milestoneActive = false;
+static unsigned long milestoneStartedAt = 0;
+static const char* milestoneText = nullptr;
+static const char* const milestoneMessages[] = {
+  "nice", "good", "cool", "easy"
+};
+
 void setup() {
   Serial.begin(9600);
 
   randomSeed(analogRead(0));              // Random seed from analog pin 0s noise.
 
   // Initialize hardware
-  initializeLeds();
   initializeDisplay();
+  initializeLeds();
   initButtonsAndButtonInterrupts();
 
   writeByte(0, true);
@@ -50,12 +64,15 @@ void loop() {
 
   gameInput();
 
-  if(gameStarted) {
-    playSong();
+  if (gameStarted && !milestoneActive) {
+    playSong(gameIntervalMs);
   }
+
   if(!gameStarted && buttonNumber != -1) startTheGame();
   if(buttonNumber >= 0 && buttonNumber < 4) checkGame(buttonNumber);
   buttonNumber = -1;                          // Reset button number for next cycle
+
+  if(gameStarted) updateMilestoneDisplay();
 
   if(newTimerInterrupt == true) {
     clearAllLeds();
@@ -64,8 +81,8 @@ void loop() {
     unsigned int callIndex = isrCallIndex;    // Copy to a variable to avoid reading a broken int if the isr modifies the value while it's being read
     interrupts();
 
-    nextLed = numbers[(callIndex - 1) % 100]; // isr increments isrCallIndex before this is called so the first number is 1.
-                                              // Also % 100 to keep the idx between 0,..,99 even if the actual index is way above that
+    nextLed = numbers[(callIndex - 1) % GAME_LENGTH];   // isr increments isrCallIndex before this is called so the first number is 1.
+                                                        // Also % 100 to keep the idx between 0,..,99 even if the actual index is way above that
 
     ledBlankTimer = millis();
     ledBlanking = true;
@@ -106,17 +123,25 @@ void initializeTimer(void) {
   TIMSK1 |= (1 << OCIE1A);                            // no OCIE1A, no isr :P when counter reaches OCR1A the isr func is run.
 }
 
+void updateGameSpeed() {
+  unsigned long reduction = score * SPEEDUP_PER_POINT_MS;
+  unsigned long maxReduction = START_INTERVAL_MS - MIN_INTERVAL_MS;
+
+  if(reduction > maxReduction) reduction = maxReduction;
+  gameIntervalMs = START_INTERVAL_MS - reduction;
+
+  // Same calculation as the function above but uses gameIntervalMs this time to lower the OCR1A value and speed up the game.
+  unsigned long compareValue = (16000000 / (1024 * 1000)) * gameIntervalMs - 1;
+
+  noInterrupts();
+  OCR1A = compareValue;
+  interrupts();
+}
+
 ISR(TIMER1_COMPA_vect) {
   if(gameStarted) {
     isrCallIndex++;
-
     newTimerInterrupt = true;
-    
-    if(isrCallIndex % 5 == 0) {
-      // Increase speed
-
-      if(OCR1A > 6000) OCR1A -= 1000;   // Clamp the speed-up
-    }
   }
 }
 
@@ -174,7 +199,11 @@ void checkGame(byte lastButtonPress) {
       return;
     }
 
-    writeHighAndLowNumber(score / 1000, score / 100, score / 10, score % 10);
+    // Game speeds only when buttons are pressed correctly.
+    updateGameSpeed();
+
+    if(score % 10 == 0) beginMilestone();
+    else if(!milestoneActive) drawScore();
 
     Serial.print("Score: ");
     Serial.println(score);
@@ -184,7 +213,7 @@ void checkGame(byte lastButtonPress) {
 void initializeGame() {
   clearAllLeds();
 
-  for(int i = 0; i < 100; i++) {
+  for(int i = 0; i < GAME_LENGTH; i++) {
     // Each index is a random number between 0 and 3 which 
     // correspoonds to the leds that are lit up. 0 = A2, 1 = A3, 2 = A4, 3 = A5
 
@@ -195,10 +224,13 @@ void initializeGame() {
 }
 
 void startTheGame() {
+  score = 0;
+  milestoneActive = false;
+  startSong();
+  drawScore();
   initializeGame();
 
   TCNT1 = 0;
-
   gameStarted = true;
   showingResults = false;
   newTimerInterrupt = false;
@@ -213,8 +245,12 @@ void endTheGame(int scoreReached) {
   newTimerInterrupt = false;
   isrCallIndex = 0;
   score = 0;
+  gameIntervalMs = START_INTERVAL_MS;
+
+  noInterrupts();
   OCR1A = 15624;
   TCNT1 = 0;
+  interrupts();
 
   // Clear the display and leds
   clearAllLeds();
@@ -226,6 +262,39 @@ void endTheGame(int scoreReached) {
   showResult(scoreReached);
   resultTimer = millis();
   showingResults = true;
+}
+
+void drawScore() {
+  writeHighAndLowNumber(
+    (score / 1000) % 10,
+    (score / 100) % 10,
+    (score / 10) % 10,
+    score % 10
+  );
+}
+
+void beginMilestone() {
+  const unsigned int messageCount = sizeof(milestoneMessages) / sizeof(milestoneMessages[0]);
+
+  milestoneText = milestoneMessages[((score / 10) - 1) % messageCount];
+  milestoneStartedAt = millis();
+  milestoneActive = true;
+
+  pauseSong();
+  playMilestoneCue(NOTE_C4, 150);
+}
+
+void updateMilestoneDisplay() {
+  if (!milestoneActive) return;
+
+  if ((millis() - milestoneStartedAt) >= 1000) {
+    milestoneActive = false;
+    resumeSong();
+    drawScore();
+    return;
+  }
+
+  printString(milestoneText);
 }
 
 void idle() {

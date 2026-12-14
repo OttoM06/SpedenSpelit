@@ -159,12 +159,11 @@ void printString(const char* str) {
   printChar(fourth, true);
 }
 
-void showResult(byte number) {
-  uint8_t tens = 0;
-  uint8_t ones = 0;
-  ones = number % 10;     // Take the remainder from the given number when divided by ten and store it to ones.
-  tens = number / 10;     // The number is then divided by ten to get the tens.
-  Serial.print(tens);
-  Serial.println(ones);
-  writeHighAndLowNumber(number/1000, number/100, tens, ones);
+void showResult(unsigned int number) {
+  uint8_t thousands = (number / 1000) % 10;
+  uint8_t hundreds = (number / 100) % 10;
+  uint8_t tens = (number / 10) % 10;
+  uint8_t ones = number % 10;
+
+  writeHighAndLowNumber(thousands, hundreds, tens, ones);
 }

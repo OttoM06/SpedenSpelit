@@ -6,10 +6,12 @@
 
 extern bool songEnded;
 
-void playNote(int note, int ms);
-void playSong();
+void startSong();
+void playSong(unsigned int gameIntervalMs);
+void pauseSong();
+void resumeSong();
+void playMilestoneCue(int note, unsigned int durationMs);
 void stopSong();
-
 bool isSongPlaying();
 
 #endif // BUZZER_H

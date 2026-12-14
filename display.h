@@ -75,13 +75,13 @@ bool printChar(char character, bool last);
 void printString(const char* str);
 
 /*
-  showResuts(byte result) This function separates tens and ones
-  from a result number and calls writeHighAndLowNumber subroutine
+  showResuts(unsigned int result) This function separates thousands, hundreds,
+  tens and ones from a result number and calls writeHighAndLowNumber subroutine
   to actually write the number to 7-segment display.
   
   Parameters:
-  byte result: A number between 0,1,..,99. This function
+  unsigned int result: A number between 0,1,..,999. This function
 */
-void showResult(byte result);
+void showResult(unsigned int result);
 
 #endif
