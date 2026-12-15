@@ -7,7 +7,7 @@
 extern bool songEnded;
 
 void startSong();
-void playSong(unsigned int gameIntervalMs);
+void playSong();
 void pauseSong();
 void resumeSong();
 void playMilestoneCue(int note, unsigned int durationMs);

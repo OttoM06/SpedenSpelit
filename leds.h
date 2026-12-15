@@ -2,7 +2,7 @@
 #define LEDS_H
 #include <arduino.h>
 
-#include "Utils.h"
+#include "utils.h"
 
 /*
   initializeLeds() subroutine intializes analog pins A2,A3,A4,A5

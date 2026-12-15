@@ -10,11 +10,6 @@
 // meininki
 
 const unsigned long LED_BLANK_TIME = 100;
-const unsigned int START_INTERVAL_MS = 1000;  // Game starts with a 1 second interval between the leds
-const unsigned int MIN_INTERVAL_MS = 400;     // Minimum interval
-const unsigned int SPEEDUP_PER_POINT_MS = 2;  // The interval is decreased by this amount for every point scored
-
-unsigned int gameIntervalMs = START_INTERVAL_MS;
 
 volatile int buttonNumber = -1;           // for buttons interrupt handler
 volatile bool newTimerInterrupt = false;  // for timer interrupt handler
@@ -64,8 +59,8 @@ void loop() {
 
   gameInput();
 
-  if (gameStarted && !milestoneActive) {
-    playSong(gameIntervalMs);
+  if (gameStarted) {
+    playSong();
   }
 
   if(!gameStarted && buttonNumber != -1) startTheGame();
@@ -123,25 +118,16 @@ void initializeTimer(void) {
   TIMSK1 |= (1 << OCIE1A);                            // no OCIE1A, no isr :P when counter reaches OCR1A the isr func is run.
 }
 
-void updateGameSpeed() {
-  unsigned long reduction = score * SPEEDUP_PER_POINT_MS;
-  unsigned long maxReduction = START_INTERVAL_MS - MIN_INTERVAL_MS;
-
-  if(reduction > maxReduction) reduction = maxReduction;
-  gameIntervalMs = START_INTERVAL_MS - reduction;
-
-  // Same calculation as the function above but uses gameIntervalMs this time to lower the OCR1A value and speed up the game.
-  unsigned long compareValue = (16000000 / (1024 * 1000)) * gameIntervalMs - 1;
-
-  noInterrupts();
-  OCR1A = compareValue;
-  interrupts();
-}
-
 ISR(TIMER1_COMPA_vect) {
   if(gameStarted) {
     isrCallIndex++;
     newTimerInterrupt = true;
+
+    if(isrCallIndex % 5 == 0) {
+      // Increase speed
+
+      if(OCR1A > 6000) OCR1A -= 1000;   // Clamp the speed-up
+    }
   }
 }
 
@@ -192,15 +178,13 @@ void checkGame(byte lastButtonPress) {
   } else {
     score++;
 
-    if(score >= 100) {
+    if(score >= GAME_LENGTH) {
       Serial.println("You won!");
+      printString("You Won");
       
       endTheGame(100);
       return;
     }
-
-    // Game speeds only when buttons are pressed correctly.
-    updateGameSpeed();
 
     if(score % 10 == 0) beginMilestone();
     else if(!milestoneActive) drawScore();
@@ -245,7 +229,6 @@ void endTheGame(int scoreReached) {
   newTimerInterrupt = false;
   isrCallIndex = 0;
   score = 0;
-  gameIntervalMs = START_INTERVAL_MS;
 
   noInterrupts();
   OCR1A = 15624;
@@ -280,8 +263,8 @@ void beginMilestone() {
   milestoneStartedAt = millis();
   milestoneActive = true;
 
-  pauseSong();
-  playMilestoneCue(NOTE_C4, 150);
+  //pauseSong();
+  //playMilestoneCue(NOTE_C4, 150);
 }
 
 void updateMilestoneDisplay() {

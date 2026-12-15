@@ -5,15 +5,31 @@ const int buzzerPin = 7;
 bool songEnded = true;
 
 // da music 🎵 🥔
+// temu mario
 
-const int melody[] = {
-  NOTE_C4, NOTE_C4, NOTE_G4, NOTE_G4, NOTE_A4, NOTE_A4, NOTE_G4,
-  NOTE_F4, NOTE_F4, NOTE_E4, NOTE_E4, NOTE_D4, NOTE_D4, NOTE_C4
+int melody[] = {
+  E5, E5, REST, E5,
+  REST, C5, E5, REST,
+  G5, REST, REST, REST,
+  G4, REST, REST, REST,
+
+  C5, REST, G4, REST,
+  E4, REST, A4, REST,
+  B4, A4, G4, E5,
+  G5, A5, REST
 };
 
-const unsigned int durations[] = {
-  400, 400, 400, 400, 400, 400, 800,
-  400, 400, 400, 400, 400, 400, 800
+
+int durations[] = {
+  800, 800, 800, 800,
+  800, 800, 800, 800,
+  400, 400, 400, 400,
+  400, 400, 400, 400,
+
+  400, 400, 400, 400,
+  400, 400, 400, 400,
+  800, 800, 800, 800,
+  800, 800, 400
 };
 
 const byte melodyLength = sizeof(melody) / sizeof(melody[0]);
@@ -33,12 +49,12 @@ void startSong() {
   songEnded = false;
 }
 
-void playSong(unsigned int gameIntervalMs) {
+void playSong() {
   if (songEnded || songPaused) return;
 
   if (!noteStarted) {
     unsigned long scaledDuration =
-      (unsigned long)durations[step] * gameIntervalMs / 1000UL;
+      (unsigned long)durations[step] * 500 / 1000UL;
 
     if (scaledDuration < 60) scaledDuration = 60;
 
@@ -46,7 +62,11 @@ void playSong(unsigned int gameIntervalMs) {
     activeGapMs = activeNoteMs / 8;
     if (activeGapMs < 15) activeGapMs = 15;
 
-    tone(buzzerPin, melody[step], activeNoteMs);
+    if (melody[step] == REST) {
+      noTone(buzzerPin);
+    } else {
+      tone(buzzerPin, melody[step], activeNoteMs);
+    }
     noteStartTime = millis();
     noteStarted = true;
     return;
